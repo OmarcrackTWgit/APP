@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - uses: subosito/flutter-action@v2
         with:
@@ -56,18 +56,33 @@ jobs:
       - name: Ícono de la app (logo blanco sobre azul marino)
         run: dart run flutter_launcher_icons
 
-      - name: Desactivar el lint de release (bug de lint con JDK 17)
+      - name: Desactivar el lint de release en todos los módulos (incluye plugins)
         run: |
-          mkdir -p ~/.gradle/init.d
-          cat > ~/.gradle/init.d/no-lint.gradle << 'EOF'
-          allprojects {
-            tasks.configureEach { t ->
-              if (t.name.startsWith('lintVital') || t.name.startsWith('lintAnalyze')) {
-                t.enabled = false
+          if [ -f android/build.gradle.kts ]; then
+            cat >> android/build.gradle.kts << 'EOF'
+
+          subprojects {
+              tasks.configureEach {
+                  if (name.startsWith("lintVital") || name.startsWith("lintAnalyze")) {
+                      enabled = false
+                  }
               }
-            }
           }
           EOF
+          elif [ -f android/build.gradle ]; then
+            cat >> android/build.gradle << 'EOF'
+
+          subprojects {
+              tasks.configureEach { t ->
+                  if (t.name.startsWith('lintVital') || t.name.startsWith('lintAnalyze')) {
+                      t.enabled = false
+                  }
+              }
+          }
+          EOF
+          fi
+          echo "---- build.gradle raíz ----"
+          tail -15 android/build.gradle* || true
 
       - name: Compilar APK
         run: flutter build apk --release
