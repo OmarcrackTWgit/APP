@@ -56,6 +56,19 @@ jobs:
       - name: Ícono de la app (logo blanco sobre azul marino)
         run: dart run flutter_launcher_icons
 
+      - name: Desactivar el lint de release (bug de lint con JDK 17)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/no-lint.gradle << 'EOF'
+          allprojects {
+            tasks.configureEach { t ->
+              if (t.name.startsWith('lintVital') || t.name.startsWith('lintAnalyze')) {
+                t.enabled = false
+              }
+            }
+          }
+          EOF
+
       - name: Compilar APK
         run: flutter build apk --release
 
