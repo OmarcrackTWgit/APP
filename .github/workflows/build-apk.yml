@@ -41,6 +41,13 @@ jobs:
           sed -i 's#android:label="[^"]*"#android:label="TuTV"#' $M
           cat $M
 
+      - name: Pantalla nativa de arranque en azul marino
+        run: |
+          for f in $(find android/app/src/main/res -name launch_background.xml); do
+            sed -i 's#@android:color/white#\#0B1F4D#' "$f"
+            cat "$f"
+          done
+
       - name: Ajustar minSdk
         run: |
           if [ -f android/app/build.gradle.kts ]; then
