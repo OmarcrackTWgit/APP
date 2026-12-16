@@ -21,6 +21,9 @@ class _PlayerPageState extends State<PlayerPage> {
     params: const YoutubePlayerParams(
       showFullscreenButton: true,
       strictRelatedVideos: true,
+      // Evita el error 152-4: el reproductor se incrusta con el origen
+      // privacy-enhanced de YouTube en lugar de www.youtube.com.
+      origin: 'https://www.youtube-nocookie.com',
     ),
   );
 
@@ -42,6 +45,22 @@ class _PlayerPageState extends State<PlayerPage> {
           body: ListView(
             children: [
               player,
+              YoutubeValueBuilder(
+                controller: _controller,
+                buildWhen: (o, n) => o.hasError != n.hasError,
+                builder: (context, value) {
+                  if (!value.hasError) return const SizedBox.shrink();
+                  return Container(
+                    width: double.infinity,
+                    color: Colors.red.shade900,
+                    padding: const EdgeInsets.all(12),
+                    child: const Text(
+                      'No se pudo reproducir aquí. '
+                      'Toca "Abrir en YouTube" para verlo.',
+                    ),
+                  );
+                },
+              ),
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(

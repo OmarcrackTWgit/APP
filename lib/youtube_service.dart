@@ -67,8 +67,18 @@ class YoutubeService {
     return items;
   }
 
-  /// Videos subidos recientemente (RSS del canal).
-  static Future<List<VideoItem>> recent() => _feed('channel_id=$kChannelId');
+  /// Videos subidos recientemente, SIN transmisiones en vivo ni Shorts.
+  ///
+  /// YouTube genera para cada canal una lista automática "UULF…" que solo
+  /// contiene los videos normales (UU = todo, UULV = en vivo, UUSH = shorts).
+  /// Si por algún motivo no responde, se usa el RSS general del canal.
+  static Future<List<VideoItem>> recent() async {
+    try {
+      final onlyVideos = await playlistVideos('UULF${kChannelId.substring(2)}');
+      if (onlyVideos.isNotEmpty) return onlyVideos;
+    } catch (_) {}
+    return _feed('channel_id=$kChannelId');
+  }
 
   /// Videos de una lista de reproducción (RSS de la lista).
   static Future<List<VideoItem>> playlistVideos(String playlistId) =>
