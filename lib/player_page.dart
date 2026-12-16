@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
@@ -14,7 +17,8 @@ class PlayerPage extends StatefulWidget {
   State<PlayerPage> createState() => _PlayerPageState();
 }
 
-class _PlayerPageState extends State<PlayerPage> {
+class _PlayerPageState extends State<PlayerPage>
+    with WidgetsBindingObserver {
   late final YoutubePlayerController _controller =
       YoutubePlayerController.fromVideoId(
     videoId: widget.video.id,
@@ -28,8 +32,82 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
 
+  StreamSubscription<YoutubePlayerValue>? _sub;
+  Timer? _widenTimer;
+  bool _wasFull = false;
+  bool _sawLandscape = false;
+  bool _rotationLocked = false;
+  DateTime? _widenedAt;
+
+  bool get _isPortrait {
+    final s =
+        WidgetsBinding.instance.platformDispatcher.views.first.physicalSize;
+    return s.height > s.width;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _sub = _controller.listen(_onValue);
+  }
+
+  /// Al entrar a pantalla completa el reproductor fuerza solo horizontal.
+  /// Pasado un momento (ya girada la pantalla) se vuelve a permitir todo
+  /// para que al girar el teléfono a vertical se pueda salir.
+  void _onValue(YoutubePlayerValue v) {
+    final full = v.fullScreenOption.enabled;
+    if (full == _wasFull) return;
+    _wasFull = full;
+    _widenTimer?.cancel();
+    _widenedAt = null;
+    if (full) {
+      _sawLandscape = !_isPortrait;
+      if (!_rotationLocked) {
+        _widenTimer = Timer(const Duration(milliseconds: 900), () {
+          if (!mounted || !_controller.value.fullScreenOption.enabled) return;
+          _widenedAt = DateTime.now();
+          SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+        });
+      }
+    } else {
+      _sawLandscape = false;
+    }
+  }
+
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    if (!_controller.value.fullScreenOption.enabled) return;
+    if (!_isPortrait) {
+      _sawLandscape = true;
+      return;
+    }
+    if (!_sawLandscape) return;
+    final w = _widenedAt;
+    if (w != null &&
+        DateTime.now().difference(w) < const Duration(milliseconds: 800)) {
+      // El sistema nos devolvió a vertical por sí solo: el giro automático
+      // del teléfono está desactivado. Se mantiene horizontal.
+      _rotationLocked = true;
+      _widenedAt = null;
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      return;
+    }
+    // El usuario giró a vertical: salir de pantalla completa.
+    _controller.exitFullScreen(lock: false);
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _widenTimer?.cancel();
+    _sub?.cancel();
+    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _controller.close();
     super.dispose();
   }
