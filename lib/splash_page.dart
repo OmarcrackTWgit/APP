@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'config.dart';
 import 'home_page.dart';
 
 /// Animación inicial: el logo baja suavemente desde arriba de la pantalla.
@@ -25,7 +26,7 @@ class _SplashPageState extends State<SplashPage>
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    precacheImage(const AssetImage('assets/logo.png'), context);
+    precacheImage(const AssetImage('assets/logo_blanco.png'), context);
     _run();
   }
 
@@ -56,7 +57,7 @@ class _SplashPageState extends State<SplashPage>
     final size = MediaQuery.of(context).size;
     final double logo = (size.shortestSide * 0.6).clamp(160.0, 320.0).toDouble();
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: kNavy,
       body: Center(
         child: AnimatedBuilder(
           animation: _drop,
@@ -69,7 +70,7 @@ class _SplashPageState extends State<SplashPage>
             );
           },
           child: Image.asset(
-            'assets/logo.png',
+            'assets/logo_blanco.png',
             width: logo,
             height: logo,
             fit: BoxFit.contain,

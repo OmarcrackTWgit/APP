@@ -83,7 +83,10 @@ class _HomePageState extends State<HomePage> {
       body: Column(
         children: [
           Container(
-            color: Colors.white,
+            decoration: const BoxDecoration(
+              color: kNavy,
+              border: Border(bottom: BorderSide(color: Colors.white12)),
+            ),
             padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
             child: Column(
               children: [
@@ -92,13 +95,13 @@ class _HomePageState extends State<HomePage> {
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                   child: Row(
                     children: [
-                      Image.asset('assets/logo.png', height: 52),
+                      Image.asset('assets/logo_blanco.png', height: 60),
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
                           '#TelevisionQueEstáContigo',
                           style: TextStyle(
-                            color: Colors.black54,
+                            color: Colors.white70,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
@@ -123,10 +126,11 @@ class _HomePageState extends State<HomePage> {
                               label: Text(titles[i]),
                               selected: i == _page,
                               showCheckmark: false,
-                              selectedColor: kAccent,
-                              backgroundColor: Colors.grey.shade200,
+                              selectedColor: Colors.white,
+                              backgroundColor: kNavyLight,
+                              side: BorderSide.none,
                               labelStyle: TextStyle(
-                                color: i == _page ? Colors.white : Colors.black87,
+                                color: i == _page ? kNavy : Colors.white70,
                                 fontWeight: FontWeight.w600,
                               ),
                               onSelected: (_) => _pc.animateToPage(

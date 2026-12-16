@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
+import 'config.dart';
 import 'videos_page.dart' show formatDate;
 import 'youtube_service.dart';
 
@@ -41,7 +42,10 @@ class _PlayerPageState extends State<PlayerPage> {
       aspectRatio: 16 / 9,
       builder: (context, player) {
         return Scaffold(
-          appBar: AppBar(title: const Text('TuTV')),
+          appBar: AppBar(
+            backgroundColor: kNavy,
+            title: Image.asset('assets/logo_blanco.png', height: 40),
+          ),
           body: ListView(
             children: [
               player,
