@@ -1,4 +1,4 @@
-name: Compilar APK de TuTV
+name: Compilar app Android (APK y AAB para Google Play)
 
 on:
   push:
@@ -9,11 +9,17 @@ on:
 permissions:
   contents: write
 
+env:
+  # ID definitivo de la app en Google Play: NO se puede cambiar después de publicar.
+  APP_ID: ve.com.tutv.app
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -25,6 +31,37 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Leer tutv.config y calcular direcciones del sitio
+        run: |
+          tr -d '\r' < tutv.config | grep -E '^[A-Z_]+=' >> "$GITHUB_ENV"
+          BASE=$(tr -d '\r' < tutv.config | grep -E '^SITE_URL=' | cut -d= -f2- || true)
+          if [ -z "$BASE" ]; then BASE="https://tutv.com.ve"; fi
+          BASE="${BASE%/}"
+          echo "SITE_URL=$BASE" >> "$GITHUB_ENV"
+          echo "Sitio: $BASE"
+
+      - name: Archivos para subir a tu sitio (feed.php y política de privacidad)
+        run: |
+          set -e
+          mkdir -p sitio
+          cp servidor/feed.php sitio/feed.php
+          cp servidor/privacy.html sitio/privacy.html
+          NAME="${DEVELOPER_NAME:-TuTV}"
+          MAIL="$CONTACT_EMAIL"
+          if [ -z "$MAIL" ]; then
+            echo "::warning::Falta CONTACT_EMAIL en tutv.config: la política de privacidad no tiene correo de contacto."
+            MAIL="(agrega tu correo en tutv.config)"
+          fi
+          DATE=$(git log -1 --format=%cd --date=format:%d/%m/%Y -- servidor/privacy.html || true)
+          if [ -z "$DATE" ]; then DATE=$(date -u +%d/%m/%Y); fi
+          sed -i "s|{{DEVELOPER_NAME}}|$NAME|g; s|{{CONTACT_EMAIL}}|$MAIL|g; s|{{UPDATED}}|$DATE|g" sitio/privacy.html
+
+      - name: Subir archivos del sitio (feed.php y privacy.html)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TuTV-sitio
+          path: sitio/
+
       - name: Generar el proyecto Android (sin pisar lib/ ni pubspec.yaml)
         run: |
           cp -r lib /tmp/lib_bak
@@ -34,18 +71,29 @@ jobs:
           cp /tmp/pubspec_bak.yaml pubspec.yaml
           rm -rf test
 
-      - name: Ajustar AndroidManifest (internet, nombre de la app)
+      - name: AndroidManifest (internet, nombre, sin tráfico sin cifrar)
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application android:usesCleartextTraffic="true"#' $M
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' $M
           sed -i 's#android:label="[^"]*"#android:label="TuTV"#' $M
+          if [ "$ALLOW_CLEARTEXT" = "true" ]; then
+            sed -i 's#<application#<application android:usesCleartextTraffic="true"#' $M
+          fi
           cat $M
+
+      - name: ID definitivo de la app (applicationId)
+        run: |
+          for f in android/app/build.gradle.kts android/app/build.gradle; do
+            if [ -f "$f" ]; then
+              sed -i -E "s/applicationId( =)? \"[^\"]*\"/applicationId\1 \"${APP_ID}\"/" "$f"
+            fi
+          done
+          grep -n -E "applicationId|targetSdk|minSdk" android/app/build.gradle* || true
 
       - name: Pantalla nativa de arranque en azul marino
         run: |
           for f in $(find android/app/src/main/res -name launch_background.xml); do
             sed -i 's#@android:color/white#\#0B1F4D#' "$f"
-            cat "$f"
           done
 
       - name: Ajustar minSdk
@@ -57,16 +105,10 @@ jobs:
             sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/' android/app/build.gradle
           fi
 
-      - name: Dependencias
-        run: flutter pub get
-
-      - name: Ícono de la app (logo blanco sobre azul marino)
-        run: dart run flutter_launcher_icons
-
       - name: Desactivar el lint de release en todos los módulos (incluye plugins)
         run: |
           if [ -f android/build.gradle.kts ]; then
-            cat >> android/build.gradle.kts << 'EOF'
+            cat >> android/build.gradle.kts << 'EOT'
 
           subprojects {
               tasks.configureEach {
@@ -75,9 +117,9 @@ jobs:
                   }
               }
           }
-          EOF
+          EOT
           elif [ -f android/build.gradle ]; then
-            cat >> android/build.gradle << 'EOF'
+            cat >> android/build.gradle << 'EOT'
 
           subprojects {
               tasks.configureEach { t ->
@@ -86,22 +128,134 @@ jobs:
                   }
               }
           }
-          EOF
+          EOT
           fi
-          echo "---- build.gradle raíz ----"
-          tail -15 android/build.gradle* || true
 
-      - name: Compilar APK
-        run: flutter build apk --release
+      - name: Dependencias
+        run: flutter pub get
 
-      - name: Subir APK como artefacto
+      - name: Ícono de la app (logo blanco sobre azul marino)
+        run: dart run flutter_launcher_icons
+
+      - name: Llave de firma (se crea sola la primera vez)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          KS="android-signing/upload-keystore.jks"
+          PROPS="android-signing/key.properties"
+          if [ -n "$KS_B64" ]; then
+            echo "Usando la llave de los secretos de GitHub."
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\n' "$KS_PASS" "$KEY_PASS" "$KEY_ALIAS" > "$RUNNER_TEMP/key.props"
+          elif [ -f "$KS" ] && [ -f "$PROPS" ]; then
+            echo "Usando la llave guardada en android-signing/."
+            cp "$KS" "$RUNNER_TEMP/upload-keystore.jks"
+            cp "$PROPS" "$RUNNER_TEMP/key.props"
+          else
+            if [ "${{ github.ref_type }}" != "branch" ]; then
+              echo "::error::Todavía no existe la llave de firma. Ejecuta primero este workflow desde la rama principal (Actions > Run workflow) y luego crea la versión con tag."
+              exit 1
+            fi
+            echo "Creando la llave de subida por primera vez..."
+            mkdir -p android-signing
+            PASS=$(openssl rand -hex 16)
+            keytool -genkeypair -v -keystore "$KS" -alias upload -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" -dname "CN=TuTV, O=TuTV, C=VE"
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=upload\n' "$PASS" "$PASS" > "$PROPS"
+            cp "$KS" "$RUNNER_TEMP/upload-keystore.jks"
+            cp "$PROPS" "$RUNNER_TEMP/key.props"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add android-signing
+            git commit -m "Llave de subida generada automáticamente"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+            echo "::notice::Llave de subida creada y guardada en la carpeta android-signing/ del repositorio. Haz una copia de esa carpeta."
+            if [ "${{ github.event.repository.private }}" = "false" ]; then
+              echo "::warning::El repositorio es público, así que la llave de subida es visible. Para Google Play el riesgo es bajo (para subir una versión también se necesita acceso a tu Play Console, y Google permite restablecer la llave de subida)."
+            fi
+          fi
+          { cat "$RUNNER_TEMP/key.props"; echo "storeFile=$RUNNER_TEMP/upload-keystore.jks"; } > android/key.properties
+
+      - name: Configurar la firma de release en Gradle
+        run: |
+          python3 - << 'PY'
+          import re, pathlib, sys
+          kts = pathlib.Path("android/app/build.gradle.kts")
+          grv = pathlib.Path("android/app/build.gradle")
+          if kts.exists():
+              p = kts
+              block = '''    signingConfigs {
+                  create("release") {
+                      val props = java.util.Properties()
+                      val f = rootProject.file("key.properties")
+                      if (f.exists()) props.load(f.inputStream())
+                      keyAlias = props["keyAlias"] as String?
+                      keyPassword = props["keyPassword"] as String?
+                      storeFile = (props["storeFile"] as String?)?.let { file(it) }
+                      storePassword = props["storePassword"] as String?
+                  }
+              }
+
+          '''
+              sign_re = r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)'
+              sign_new = 'signingConfig = signingConfigs.getByName("release")'
+          elif grv.exists():
+              p = grv
+              block = '''    signingConfigs {
+                  release {
+                      def props = new Properties()
+                      def f = rootProject.file("key.properties")
+                      if (f.exists()) { props.load(new FileInputStream(f)) }
+                      keyAlias props["keyAlias"]
+                      keyPassword props["keyPassword"]
+                      storeFile props["storeFile"] ? file(props["storeFile"]) : null
+                      storePassword props["storePassword"]
+                  }
+              }
+
+          '''
+              sign_re = r'signingConfig\s*=?\s*signingConfigs\.debug'
+              sign_new = 'signingConfig signingConfigs.release'
+          else:
+              sys.exit("No se encontró el build.gradle de la app")
+          s = p.read_text()
+          s, n1 = re.subn(r'\n(\s*)buildTypes\s*\{', lambda m: "\n" + block + m.group(1) + "buildTypes {", s, count=1)
+          s, n2 = re.subn(sign_re, sign_new, s)
+          if n1 != 1 or n2 < 1:
+              sys.exit("No se pudo configurar la firma (buildTypes=%d, signingConfig=%d). Revisa la plantilla de Flutter." % (n1, n2))
+          p.write_text(s)
+          print("Firma de release configurada en", p)
+          PY
+
+      - name: Compilar APK y AAB
+        run: |
+          for TARGET in apk appbundle; do
+            flutter build $TARGET --release --build-number=${{ github.run_number }} \
+              "--dart-define=FEED_URL=$SITE_URL/feed.php" \
+              "--dart-define=PRIVACY_URL=$SITE_URL/privacy.html" \
+              "--dart-define=CONTACT_EMAIL=$CONTACT_EMAIL"
+          done
+
+      - name: Subir APK (para probar en tu teléfono)
         uses: actions/upload-artifact@v4
         with:
           name: TuTV-apk
           path: build/app/outputs/flutter-apk/app-release.apk
 
+      - name: Subir AAB (para Google Play)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TuTV-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+
       - name: Publicar en Releases (solo con tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/app/outputs/flutter-apk/app-release.apk
+          files: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
