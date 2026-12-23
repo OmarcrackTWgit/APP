@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'about_page.dart';
 import 'config.dart';
+import 'feed_service.dart';
 import 'live_page.dart';
 import 'videos_page.dart';
 import 'youtube_service.dart';
@@ -15,39 +17,79 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final PageController _pc = PageController();
   final List<GlobalKey> _chipKeys = [];
-  final List<Section> _sections = [
-    Section('Programas recientes', YoutubeService.recent),
-  ];
+  late final List<Section> _sections;
+  Future<Feed?>? _feedFuture;
+  bool _recentLoadedOnce = false;
   int _page = 0;
+
+  /// Una sola descarga de feed.php por apertura de la app.
+  Future<Feed?> _feed({bool fresh = false}) {
+    if (fresh || _feedFuture == null) _feedFuture = FeedService.fetch();
+    return _feedFuture!;
+  }
 
   @override
   void initState() {
     super.initState();
+    _sections = [Section('Programas recientes', _loadRecent)];
+    _feed();
     _loadPlaylists();
   }
 
-  /// Habilita una sección por cada lista de reproducción con videos.
+  Future<List<VideoItem>> _loadRecent() async {
+    final feed = await _feed(fresh: _recentLoadedOnce);
+    _recentLoadedOnce = true;
+    if (feed != null && feed.recent.isNotEmpty) return feed.recent;
+    return YoutubeService.recent(); // respaldo si el feed no está disponible
+  }
+
+  /// Una sección por cada lista de reproducción (de la más reciente a la más
+  /// antigua). Usa el feed en caché; si no existe, lee YouTube directamente.
   Future<void> _loadPlaylists() async {
     try {
-      final lists = await YoutubeService.playlists();
-      final results = await Future.wait<Section?>(lists.map((p) async {
-        try {
-          final v = await YoutubeService.playlistVideos(p.id);
-          if (v.isEmpty) return null;
-          return Section(
-            p.title,
-            () => YoutubeService.playlistVideos(p.id),
-            initial: v,
-          );
-        } catch (_) {
-          return null;
-        }
-      }));
+      final feed = await _feed();
+      final List<Section> found;
+      if (feed != null) {
+        found = feed.playlists
+            .map((p) => Section(p.title, () => _reloadPlaylist(p.id),
+                initial: p.videos))
+            .toList();
+      } else {
+        found = await _discoverPlaylists();
+      }
       if (!mounted) return;
-      setState(() => _sections.addAll(results.whereType<Section>()));
+      setState(() => _sections.addAll(found));
     } catch (_) {
-      // Sin listas: la app sigue funcionando con En vivo + Programas recientes.
+      // La app sigue funcionando con En vivo + Programas recientes.
     }
+  }
+
+  Future<List<VideoItem>> _reloadPlaylist(String id) async {
+    final feed = await _feed(fresh: true);
+    if (feed != null) {
+      for (final p in feed.playlists) {
+        if (p.id == id) return p.videos;
+      }
+    }
+    return YoutubeService.playlistVideos(id);
+  }
+
+  Future<List<Section>> _discoverPlaylists() async {
+    final lists = await YoutubeService.playlists();
+    final results = await Future.wait<Section?>(lists.map((p) async {
+      try {
+        final v = await YoutubeService.playlistVideos(p.id);
+        if (v.isEmpty) return null;
+        return Section(
+          p.title,
+          () => YoutubeService.playlistVideos(p.id),
+          initial: v,
+        );
+      } catch (_) {
+        return null;
+      }
+    }));
+    return results.whereType<Section>().toList();
   }
 
   GlobalKey _keyFor(int i) {
@@ -91,8 +133,7 @@ class _HomePageState extends State<HomePage> {
             child: Column(
               children: [
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.only(left: 16, right: 4, top: 4, bottom: 4),
                   child: Row(
                     children: [
                       Image.asset('assets/logo_blanco.png', height: 60),
@@ -106,6 +147,13 @@ class _HomePageState extends State<HomePage> {
                             fontWeight: FontWeight.w600,
                           ),
                           textAlign: TextAlign.right,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Acerca de',
+                        icon: const Icon(Icons.info_outline, color: Colors.white70),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const AboutPage()),
                         ),
                       ),
                     ],

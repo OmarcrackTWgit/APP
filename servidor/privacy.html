@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Política de privacidad · TuTV</title>
+<style>
+  :root { --navy:#0B1F4D; --navy-d:#071536; --ice:#EEF2FA; --ink:#1B2540; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:var(--ink); background:#fff; line-height:1.6; }
+  header { background:var(--navy); color:#fff; padding:28px 20px; border-bottom:4px solid #D7263D; }
+  header h1 { margin:0; font-size:1.5rem; }
+  header p { margin:6px 0 0; color:#C7D2F0; font-size:.95rem; }
+  main { max-width:760px; margin:0 auto; padding:24px 20px 60px; }
+  h2 { color:var(--navy); margin-top:32px; font-size:1.2rem; }
+  a { color:#16306F; }
+  .box { background:var(--ice); border-left:4px solid var(--navy); padding:12px 16px; border-radius:6px; }
+  @media (prefers-color-scheme: dark) {
+    body { background:var(--navy-d); color:#E6ECFB; }
+    h2 { color:#fff; } a { color:#9FB6FF; }
+    .box { background:#0E2A66; border-left-color:#fff; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Política de privacidad de TuTV</h1>
+  <p>Última actualización: {{UPDATED}}</p>
+</header>
+<main>
+<h2>1. Quién es el responsable</h2>
+<p>La app TuTV es publicada por <strong>{{DEVELOPER_NAME}}</strong>. Para cualquier consulta sobre privacidad escribe a <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.</p>
+
+<h2>2. Qué hace la app</h2>
+<p>TuTV permite ver la señal de televisión en vivo del canal y los programas publicados en su canal de YouTube, organizados por listas de reproducción.</p>
+
+<h2>3. Datos que recoge la app</h2>
+<div class="box">La app <strong>no pide cuenta, no solicita datos personales, no usa herramientas de analítica ni muestra publicidad propia</strong>, y no guarda información tuya en nuestros servidores.</div>
+<p>Aun así, al usarla se conectan servicios de terceros que pueden recibir datos técnicos como tu dirección IP, el tipo de dispositivo y datos de reproducción:</p>
+<ul>
+  <li><strong>YouTube (Google):</strong> los videos se reproducen con el reproductor incrustado de YouTube, que puede recopilar datos según la <a href="https://policies.google.com/privacy">Política de privacidad de Google</a>.</li>
+  <li><strong>Señal en vivo:</strong> la transmisión llega desde los servidores del proveedor del canal, que ven la dirección IP desde la que te conectas.</li>
+  <li><strong>Sitio web del canal (tutv.com.ve):</strong> la lista de programas se descarga desde el sitio del canal, que puede registrar tu dirección IP.</li>
+</ul>
+
+<h2>4. Servicios de la API de YouTube</h2>
+<p>Esta app utiliza servicios de la API de YouTube. Al usarla aceptas los <a href="https://www.youtube.com/t/terms">Términos de servicio de YouTube</a> y la <a href="https://policies.google.com/privacy">Política de privacidad de Google</a>. La información de videos (títulos, fechas y listas) se actualiza de forma periódica y no incluye datos de usuarios.</p>
+
+<h2>5. Eliminación de datos</h2>
+<p>Como la app no almacena datos personales tuyos, no hay datos que eliminar de nuestra parte. Puedes dejar de usar la app desinstalándola. Para solicitudes sobre datos en servicios de Google, consulta su política de privacidad.</p>
+
+<h2>6. Menores de edad</h2>
+<p>La app no está dirigida a menores de 13 años y no recoge de forma intencional información de menores.</p>
+
+<h2>7. Cambios en esta política</h2>
+<p>Si esta política cambia, se publicará aquí la versión actualizada con su nueva fecha.</p>
+
+<h2>8. Contacto</h2>
+<p><a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a></p>
+</main>
+</body>
+</html>
