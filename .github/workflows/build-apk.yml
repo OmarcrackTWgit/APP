@@ -190,7 +190,7 @@ jobs:
               p = kts
               block = '''    signingConfigs {
                   create("release") {
-                      val props = java.util.Properties()
+                      val props = Properties()
                       val f = rootProject.file("key.properties")
                       if (f.exists()) props.load(f.inputStream())
                       keyAlias = props["keyAlias"] as String?
@@ -227,6 +227,8 @@ jobs:
           s, n2 = re.subn(sign_re, sign_new, s)
           if n1 != 1 or n2 < 1:
               sys.exit("No se pudo configurar la firma (buildTypes=%d, signingConfig=%d). Revisa la plantilla de Flutter." % (n1, n2))
+          if p == kts and "import java.util.Properties" not in s:
+              s = "import java.util.Properties\n" + s
           p.write_text(s)
           print("Firma de release configurada en", p)
           PY
